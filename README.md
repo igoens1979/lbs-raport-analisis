@@ -14,6 +14,7 @@ TanStack Query/Table, Zustand, Recharts, dan Lucide React.
   - **Omzet** — total omzet, AOV, top customer/product, tren harian, top 5 bar chart.
   - **Penagihan** — tagihan, terbayar, outstanding, overdue, stacked bar per pelanggan, aging piutang.
   - **Keuangan** — cash in/out, net cash flow, composed chart bulanan, donut komposisi biaya.
+- **Analisa CRM** (`/crm`): unggah satu workbook export CRM, sistem mengenali sheet `Surat Jalan`, `SJ Per Pelanggan`, `Invoice`, `Inv Per Pelanggan`, `Kas Keuangan`, rekening Mandiri/BCA/Kas Operasional, dan `Kategori Pengeluaran`..Menu analisa per sheet, KPI, grafik, dan ekspor Excel untuk laporan manajemen (atau Cetak/PDF).
 - Tabel ribuan baris: sorting, pencarian, pagination; filter rentang tanggal; ekspor hasil ke Excel.
 - Supabase Auth, tabel `reports`/`report_rows`, Storage bucket `excel-reports`, RLS per user.
 - Mode demo otomatis bila Supabase belum dikonfigurasi (data contoh di `localStorage`).

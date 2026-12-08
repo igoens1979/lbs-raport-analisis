@@ -210,3 +210,24 @@
     animation-duration: 0.01ms !important;
   }
 }
+
+@media print {
+  aside,
+  .sticky,
+  button,
+  input[type='search'] {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff;
+  }
+
+  main {
+    padding: 0 !important;
+  }
+
+  .card {
+    break-inside: avoid;
+  }
+}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BarChart3, FileSpreadsheet, FileText, LayoutDashboard, LogOut, Menu, Truck, Upload, Wallet, X } from 'lucide-react';
+import { BarChart3, ClipboardList, FileSpreadsheet, FileText, LayoutDashboard, LogOut, Menu, Truck, Upload, Wallet, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { CATEGORY_LABELS } from '../../types/report.types';
 import type { ReportCategory } from '../../types/report.types';
@@ -16,6 +16,7 @@ interface NavItem {
 
 const PRIMARY_NAV: NavItem[] = [
   { to: '/', label: 'Ringkasan', icon: LayoutDashboard, end: true },
+  { to: '/crm', label: 'Analisa CRM', icon: ClipboardList },
   { to: '/reports', label: 'Daftar laporan', icon: FileText },
   { to: '/upload', label: 'Unggah Excel', icon: Upload },
 ];
