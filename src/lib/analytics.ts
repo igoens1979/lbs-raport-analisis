@@ -102,7 +102,21 @@ export function calculateSuratJalan(rows: NormalizedRow[]): SuratJalanMetrics {
   };
 }
 
-export function calculateOmzet(rows: NormalizedRow[]): OmzetMetrics {
+interface OmzetSource {
+  dateField: string;
+  orderField: string;
+  productFields: string[];
+  amountOf: (row: NormalizedRow) => number;
+  derivedFrom?: OmzetMetrics['derivedFrom'];
+}
+
+function amountFromOmzetSheet(row: NormalizedRow): number {
+  const explicit = number(row, 'total_omzet');
+  const calculated = number(row, 'qty') * number(row, 'harga_satuan') - number(row, 'diskon');
+  return explicit !== 0 ? explicit : calculated;
+}
+
+function buildOmzetMetrics(rows: NormalizedRow[], source: OmzetSource): OmzetMetrics {
   const customerTotals = new Map<string, number>();
   const productTotals = new Map<string, number>();
   const dailyTotals = new Map<string, number>();
@@ -110,15 +124,14 @@ export function calculateOmzet(rows: NormalizedRow[]): OmzetMetrics {
   let totalOmzet = 0;
 
   for (const row of rows) {
-    const explicit = number(row, 'total_omzet');
-    const calculated = number(row, 'qty') * number(row, 'harga_satuan') - number(row, 'diskon');
-    const amount = explicit !== 0 ? explicit : calculated;
+    const amount = source.amountOf(row);
     totalOmzet += amount;
     addTo(customerTotals, text(row, 'nama_pelanggan'), amount);
-    addTo(productTotals, text(row, 'nama_produk') || text(row, 'nama_barang'), amount);
-    const date = isoDate(row, 'tanggal_transaksi');
+    const product = source.productFields.map((field) => text(row, field)).find(Boolean) ?? '';
+    addTo(productTotals, product, amount);
+    const date = isoDate(row, source.dateField);
     if (date) addTo(dailyTotals, date, amount);
-    const order = text(row, 'no_faktur');
+    const order = text(row, source.orderField);
     if (order) orders.add(order);
   }
 
@@ -130,7 +143,8 @@ export function calculateOmzet(rows: NormalizedRow[]): OmzetMetrics {
 
   return {
     category: 'OMZET',
-    ...base(rows, 'tanggal_transaksi'),
+    ...base(rows, source.dateField),
+    ...(source.derivedFrom ? { derivedFrom: source.derivedFrom } : {}),
     totalOmzet,
     averageOrderValue: orders.size === 0 ? 0 : totalOmzet / orders.size,
     topCustomer: topCustomers[0]?.name ?? null,
@@ -139,6 +153,49 @@ export function calculateOmzet(rows: NormalizedRow[]): OmzetMetrics {
     topProducts,
     dailyTrend,
   };
+}
+
+const OMZET_SHEET_SOURCE: OmzetSource = {
+  dateField: 'tanggal_transaksi',
+  orderField: 'no_faktur',
+  productFields: ['nama_produk', 'nama_barang'],
+  amountOf: amountFromOmzetSheet,
+};
+
+const SURAT_JALAN_SOURCE: OmzetSource = {
+  dateField: 'tanggal_kirim',
+  orderField: 'no_surat_jalan',
+  productFields: ['nama_barang', 'nama_produk'],
+  derivedFrom: 'SURAT_JALAN',
+  amountOf: (row) => {
+    const explicit = number(row, 'total_omzet');
+    if (explicit !== 0) return explicit;
+    return Math.max(0, number(row, 'qty') * number(row, 'harga_satuan') - number(row, 'diskon'));
+  },
+};
+
+const INVOICE_SOURCE: OmzetSource = {
+  dateField: 'tanggal_invoice',
+  orderField: 'no_invoice',
+  productFields: ['nama_produk', 'nama_barang'],
+  derivedFrom: 'INVOICE',
+  amountOf: (row) => number(row, 'nilai_tagihan'),
+};
+
+export function calculateOmzet(rows: NormalizedRow[]): OmzetMetrics {
+  return buildOmzetMetrics(rows, OMZET_SHEET_SOURCE);
+}
+
+/** Omzet computed from delivery rows when no separate Omzet sheet is present. */
+export function deriveOmzetFromSuratJalan(rows: NormalizedRow[]): OmzetMetrics | null {
+  const hasValue = rows.some((row) => SURAT_JALAN_SOURCE.amountOf(row) > 0);
+  return hasValue ? buildOmzetMetrics(rows, SURAT_JALAN_SOURCE) : null;
+}
+
+/** Last-resort omzet estimate from issued invoices. */
+export function deriveOmzetFromInvoice(rows: NormalizedRow[]): OmzetMetrics | null {
+  const hasValue = rows.some((row) => number(row, 'nilai_tagihan') > 0);
+  return hasValue ? buildOmzetMetrics(rows, INVOICE_SOURCE) : null;
 }
 
 export function calculateInvoice(rows: NormalizedRow[]): InvoiceMetrics {

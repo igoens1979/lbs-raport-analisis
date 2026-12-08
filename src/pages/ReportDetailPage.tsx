@@ -8,10 +8,12 @@ import { DataTable } from '../components/shared/DataTable';
 import { DateRangePicker } from '../components/shared/DateRangePicker';
 import { ErrorState, LoadingBlock } from '../components/shared/States';
 import { CategoryDashboard } from '../features/analytics/CategoryDashboard';
+import { OmzetDashboard } from '../features/analytics/OmzetDashboard';
 import { reportColumns } from '../features/reports/reportColumns';
 import { useAuth } from '../features/auth/AuthContext';
 import { useDeleteReport, useReportQuery } from '../hooks/useReports';
 import { useReportMetrics } from '../hooks/useReportMetrics';
+import { deriveOmzetFromInvoice, deriveOmzetFromSuratJalan } from '../lib/analytics';
 import { exportReportToExcel } from '../lib/exportExcel';
 import { formatDate, formatNumber } from '../lib/formatters';
 import { cn } from '../lib/cn';
@@ -40,6 +42,13 @@ export function ReportDetailPage() {
   }, [report]);
 
   const columns = useMemo(() => (report ? reportColumns(report.category) : []), [report]);
+
+  const derivedOmzet = useMemo(() => {
+    if (!report?.rows?.length) return null;
+    if (report.category === 'SURAT_JALAN') return deriveOmzetFromSuratJalan(report.rows);
+    if (report.category === 'INVOICE') return deriveOmzetFromInvoice(report.rows);
+    return null;
+  }, [report]);
 
   const rows = useMemo(() => {
     if (!report) return [];
@@ -144,7 +153,17 @@ export function ReportDetailPage() {
       </div>
 
       {tab === 'analytics' ? (
-        <CategoryDashboard metrics={metrics} />
+        <div className="space-y-6">
+          <CategoryDashboard metrics={metrics} />
+          {derivedOmzet && (
+            <section>
+              <h2 className="mb-3 text-[16px] font-medium">
+                Omzet dari data {report.category === 'SURAT_JALAN' ? 'surat jalan' : 'penagihan'}
+              </h2>
+              <OmzetDashboard metrics={derivedOmzet} />
+            </section>
+          )}
+        </div>
       ) : (
         <Card title="Data baris laporan" subtitle="Data yang sudah distandarisasi, dapat diurutkan dan difilter">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-4">

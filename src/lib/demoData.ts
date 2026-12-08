@@ -80,6 +80,16 @@ const deliveryDrivers = [
   'Dimas', 'Hadi', 'Wanto', 'Dedi', 'Seno', 'Iwan', 'Bambang',
 ];
 
+const deliveryPrices = [
+  48000, 52000, 95000, 145000, 41000, 62000, 78000,
+  48000, 55000, 52000, 95000, 145000, 41000, 62000,
+];
+
+const deliveryDiscounts = [
+  0, 200000, 0, 0, 100000, 0, 0,
+  400000, 0, 250000, 0, 500000, 0, 0,
+];
+
 const omzetSeeds: OmzetSeed[] = [
   { date: '2026-12-01', invoice: 'INV/2612/001', customer: 'PT Sinar Abadi', product: 'Air Mineral 600ml', qty: 120, price: 48000, discount: 0 },
   { date: '2026-12-01', invoice: 'INV/2612/002', customer: 'CV Mitra Usaha', product: 'Teh Botol 350ml', qty: 80, price: 52000, discount: 200000 },
@@ -144,7 +154,7 @@ const metas: DemoMeta[] = [
     title: 'Laporan Surat Jalan · 24 Nov s.d. 07 Des 2026',
     fileName: 'surat_jalan_nov_des_2026.xlsx',
     createdAt: '2026-12-01T09:24:00.000Z',
-    mapping: { 'No SJ': 'no_surat_jalan', 'Tanggal Kirim': 'tanggal_kirim', Pelanggan: 'nama_pelanggan', Barang: 'nama_barang', Qty: 'qty', Satuan: 'satuan', Status: 'status_pengiriman', 'No Polisi': 'nomor_polisi', Driver: 'nama_driver', Ekspedisi: 'ekspedisi' },
+    mapping: { 'No SJ': 'no_surat_jalan', 'Tanggal Kirim': 'tanggal_kirim', Pelanggan: 'nama_pelanggan', Barang: 'nama_barang', Qty: 'qty', 'Harga Satuan': 'harga_satuan', Diskon: 'diskon', Satuan: 'satuan', Status: 'status_pengiriman', 'No Polisi': 'nomor_polisi', Driver: 'nama_driver', Ekspedisi: 'ekspedisi' },
   },
   {
     id: '22222222-2222-4222-8222-222222222222',
@@ -180,6 +190,8 @@ function deliveryRows(): NormalizedRow[] {
     nama_pelanggan: seed.customer,
     nama_barang: seed.item,
     qty: seed.qty,
+    harga_satuan: deliveryPrices[index] ?? 0,
+    diskon: deliveryDiscounts[index] ?? 0,
     satuan: seed.satuan,
     status_pengiriman: seed.status,
     nomor_polisi: deliveryPlates[index] ?? '',

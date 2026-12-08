@@ -23,7 +23,7 @@ function fromJson<T>(value: Json): T {
   return parsed as T;
 }
 
-function readDemoReports(): ReportRecord[] {
+function readExistingDemoReports(): ReportRecord[] {
   try {
     const raw = localStorage.getItem(DEMO_KEY);
     if (raw) {
@@ -31,8 +31,14 @@ function readDemoReports(): ReportRecord[] {
       if (Array.isArray(parsed)) return parsed as ReportRecord[];
     }
   } catch {
-    // fall through to a fresh seed
+    // corrupt storage is treated as empty
   }
+  return [];
+}
+
+function readDemoReports(): ReportRecord[] {
+  const existing = readExistingDemoReports();
+  if (existing.length > 0) return existing;
   const seeded = getDemoReports();
   writeDemoReports(seeded);
   return seeded;
@@ -148,7 +154,7 @@ export function useSaveReport() {
           created_at: new Date().toISOString(),
           rows: parsed.rows,
         };
-        writeDemoReports([report, ...readDemoReports()]);
+        writeDemoReports([report, ...readExistingDemoReports()]);
         return report;
       }
 

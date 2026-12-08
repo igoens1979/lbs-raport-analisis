@@ -51,6 +51,8 @@ export interface SuratJalanMetrics extends MetricsBase {
 
 export interface OmzetMetrics extends MetricsBase {
   category: 'OMZET';
+  /** Set when omzet is calculated from another module instead of an Omzet sheet. */
+  derivedFrom?: 'SURAT_JALAN' | 'INVOICE';
   totalOmzet: number;
   averageOrderValue: number;
   topCustomer: string | null;

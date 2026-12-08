@@ -39,6 +39,24 @@ export const FIELD_DEFINITIONS: Record<ReportCategory, FieldDefinition[]> = {
       aliases: ['qty', 'jumlah', 'jml', 'kuantitas', 'quantity', 'volume'],
     },
     {
+      key: 'harga_satuan',
+      label: 'Harga Satuan',
+      type: 'currency',
+      aliases: ['harga satuan', 'harga jual', 'harga', 'unit price', 'price', 'tarif'],
+    },
+    {
+      key: 'diskon',
+      label: 'Diskon',
+      type: 'currency',
+      aliases: ['diskon', 'discount', 'potongan', 'disc'],
+    },
+    {
+      key: 'total_omzet',
+      label: 'Total Omzet',
+      type: 'currency',
+      aliases: ['total omzet', 'omzet', 'total nilai', 'total harga', 'nilai total', 'grand total', 'jumlah total', 'amount'],
+    },
+    {
       key: 'satuan',
       label: 'Satuan',
       type: 'text',

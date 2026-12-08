@@ -14,6 +14,7 @@ import { KpiStrip } from '../../components/shared/KpiStrip';
 import { CurrencyDisplay } from '../../components/shared/CurrencyDisplay';
 import { formatDate, formatRupiah } from '../../lib/formatters';
 import { useIsMobile } from '../../hooks/useMediaQuery';
+import { CATEGORY_LABELS } from '../../types/report.types';
 import type { OmzetMetrics } from '../../types/report.types';
 import { axisTick, CHART, compactRupiahTick, tooltipStyle } from './chartTheme';
 
@@ -23,6 +24,11 @@ export function OmzetDashboard({ metrics }: { metrics: OmzetMetrics }) {
 
   return (
     <div className="space-y-4">
+      {metrics.derivedFrom && (
+        <p className="text-[12px] text-muted">
+          Omzet dihitung dari sheet {CATEGORY_LABELS[metrics.derivedFrom]} karena laporan Omzet terpisah tidak diunggah.
+        </p>
+      )}
       <KpiStrip
         items={[
           {

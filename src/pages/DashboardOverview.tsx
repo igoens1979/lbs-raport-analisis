@@ -8,6 +8,7 @@ import { CurrencyDisplay } from '../components/shared/CurrencyDisplay';
 import { StatusBadge } from '../components/shared/StatusBadge';
 import { Card } from '../components/ui/Card';
 import { ErrorState, LoadingBlock } from '../components/shared/States';
+import { deriveOmzetFromInvoice, deriveOmzetFromSuratJalan } from '../lib/analytics';
 import { useReportsQuery } from '../hooks/useReports';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import { isDemoMode } from '../lib/supabase';
@@ -30,9 +31,18 @@ export function DashboardOverview() {
   );
 
   const suratJalan = metricsOf<SuratJalanMetrics>(orderedReports, 'SURAT_JALAN');
-  const omzet = metricsOf<OmzetMetrics>(orderedReports, 'OMZET');
+  const omzetFromSheet = metricsOf<OmzetMetrics>(orderedReports, 'OMZET');
   const invoice = metricsOf<InvoiceMetrics>(orderedReports, 'INVOICE');
   const keuangan = metricsOf<KeuanganMetrics>(orderedReports, 'KEUANGAN');
+
+  const sjReport = orderedReports.find((report) => report.category === 'SURAT_JALAN');
+  const invoiceReport = orderedReports.find((report) => report.category === 'INVOICE');
+  const derivedOmzet = useMemo(() => {
+    if (sjReport?.rows && sjReport.rows.length > 0) return deriveOmzetFromSuratJalan(sjReport.rows);
+    if (invoiceReport?.rows && invoiceReport.rows.length > 0) return deriveOmzetFromInvoice(invoiceReport.rows);
+    return null;
+  }, [sjReport, invoiceReport]);
+  const omzet = omzetFromSheet ?? derivedOmzet;
   const arCustomers = (invoice?.byCustomer ?? []).slice(0, 6).map((item) => ({
     ...item,
     shortName: shortLabel(item.name, 13),
@@ -114,7 +124,11 @@ export function DashboardOverview() {
               {
                 label: 'Total omzet',
                 value: <CurrencyDisplay value={omzet?.totalOmzet ?? 0} compact={isMobile} />,
-                note: omzet ? `${formatDate(omzet.periodStart)} s.d. ${formatDate(omzet.periodEnd)}` : 'Belum ada laporan omzet',
+                note: omzet?.derivedFrom
+                  ? `Dihitung dari ${CATEGORY_LABELS[omzet.derivedFrom]}`
+                  : omzet
+                    ? `${formatDate(omzet.periodStart)} s.d. ${formatDate(omzet.periodEnd)}`
+                    : 'Belum ada laporan omzet',
               },
               {
                 label: 'Piutang berjalan',
