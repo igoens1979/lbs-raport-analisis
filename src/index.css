@@ -1,0 +1,212 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Achromatic ledger, with a blue-grey ground taken from the ledger's world. */
+  --ground: #f2f4f7;
+  --surface: #ffffff;
+  --raised: #eeeeee;
+  --border: #e6e6e6;
+  --rule: #f0f0f0;
+  --control: #d4d4d4;
+  --text: #0a0a0a;
+  --muted: #6b6b6b;
+  --accent: #141414;
+  --positive: #2e7d32;
+  --negative: #c4242a;
+  --warning: #92400e;
+  --chart-1: #141414;
+  --chart-2: #8a8a8a;
+  --chart-3: #1d5fbf;
+  --pill-positive-bg: #dcfae5;
+  --pill-positive-ink: #04250e;
+  --pill-negative-bg: #ffedea;
+  --pill-negative-ink: #831c1e;
+  --pill-warning-bg: #fffbeb;
+  --pill-warning-ink: #92400e;
+  --pill-neutral-bg: #eeeeee;
+  --pill-neutral-ink: #3d3d3d;
+  --radius-card: 8px;
+  --radius-control: 6px;
+  --gap: 16px;
+  --pad: 24px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--text);
+    font-family: 'Geist', Inter, system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--chart-3);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+
+  ::selection {
+    background: #d9e6f7;
+    color: #0a0a0a;
+  }
+}
+
+@layer components {
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+  }
+
+  .control {
+    height: 36px;
+    border: 1px solid var(--control);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    padding: 0 12px;
+    font-size: 14px;
+    outline-offset: 1px;
+  }
+
+  .control:disabled {
+    color: var(--muted);
+    background: var(--raised);
+  }
+
+  .btn {
+    height: 36px;
+    padding: 0 14px;
+    border-radius: var(--radius-control);
+    font-weight: 500;
+    font-size: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #ffffff;
+    border: 1px solid var(--accent);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: #2c2c2c;
+  }
+
+  .btn-secondary {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--control);
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    background: var(--raised);
+  }
+
+  .btn-quiet {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid transparent;
+  }
+
+  .btn-quiet:hover:not(:disabled) {
+    color: var(--text);
+    background: var(--raised);
+  }
+
+  .btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    flex: none;
+  }
+
+  .pill-neutral {
+    background: var(--pill-neutral-bg);
+    color: var(--pill-neutral-ink);
+  }
+
+  .pill-positive {
+    background: var(--pill-positive-bg);
+    color: var(--pill-positive-ink);
+  }
+
+  .pill-negative {
+    background: var(--pill-negative-bg);
+    color: var(--pill-negative-ink);
+  }
+
+  .pill-warning {
+    background: var(--pill-warning-bg);
+    color: var(--pill-warning-ink);
+  }
+
+  .section-label {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  .table-head {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 400;
+    text-align: left;
+  }
+
+  .num-col {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
