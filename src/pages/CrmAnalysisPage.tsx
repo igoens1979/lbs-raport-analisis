@@ -10,9 +10,10 @@ import { DataTable } from '../components/shared/DataTable';
 import { ErrorState, LoadingBlock } from '../components/shared/States';
 import { Dropzone } from '../features/uploader/Dropzone';
 import { chartForSheet, kpisForSheet } from '../lib/crmAnalytics';
+import { analyzeOtherExpenses } from '../lib/crmApproval';
 import { analyzeFleet } from '../lib/crmFleet';
 import { buildExecutiveBrief } from '../lib/crmInsights';
-import { exportCrmSheetToExcel, exportCrmToExcel, exportFleetAnalysisToExcel } from '../lib/crmExport';
+import { exportApprovalAnalysisToExcel, exportCrmSheetToExcel, exportCrmToExcel, exportFleetAnalysisToExcel } from '../lib/crmExport';
 import { parseCrmWorkbook, CRM_MENU_LABELS } from '../lib/crmWorkbook';
 import { axisTick, CHART, compactRupiahTick, shortLabel, tooltipStyle } from '../features/analytics/chartTheme';
 import { cn } from '../lib/cn';
@@ -94,6 +95,7 @@ export function CrmAnalysisPage() {
 
   const brief = useMemo(() => (analysis ? buildExecutiveBrief(analysis) : null), [analysis]);
   const fleet = useMemo(() => (analysis ? analyzeFleet(analysis) : null), [analysis]);
+  const approval = useMemo(() => (analysis ? analyzeOtherExpenses(analysis) : null), [analysis]);
   const activeSheet = analysis?.sheets.find((sheet) => sheet.menuLabel === active) ?? null;
   const columns = useMemo(() => (activeSheet ? buildColumns(activeSheet) : []), [activeSheet]);
   const chart = activeSheet ? chartForSheet(activeSheet) : null;
@@ -114,6 +116,16 @@ export function CrmAnalysisPage() {
     setBusy(true);
     try {
       await exportCrmSheetToExcel(analysis, sheet);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExportApproval = async () => {
+    if (!approval) return;
+    setBusy(true);
+    try {
+      await exportApprovalAnalysisToExcel(approval);
     } finally {
       setBusy(false);
     }
@@ -380,6 +392,97 @@ export function CrmAnalysisPage() {
                         ))}
                       </ol>
                     </div>
+                  </div>
+                </Card>
+              )}
+
+              {approval && (
+                <Card
+                  title="Pengeluaran di luar DT Canter & batas persetujuan"
+                  subtitle="Armada eksternal, proyek homebase, dan biaya harian lain"
+                  action={
+                    <Button variant="secondary" className="h-8" onClick={() => void handleExportApproval()} disabled={busy}>
+                      <Download size={14} /> Ekspor aturan
+                    </Button>
+                  }
+                >
+                  <KpiStrip
+                    items={[
+                      {
+                        label: 'Total di luar Canter',
+                        value: formatRupiah(approval.total),
+                        note: `${formatNumber(approval.count)} transaksi`,
+                      },
+                      {
+                        label: 'Perlu approval tunggal',
+                        value: formatRupiah(approval.rules.find((rule) => rule.id === 'single')?.amount ?? 0),
+                        note: `${formatNumber(approval.rules.find((rule) => rule.id === 'single')?.count ?? 0)} transaksi ≥ Rp500.000`,
+                        tone: 'negative',
+                      },
+                      {
+                        label: 'Uang makan',
+                        value: formatRupiah(approval.mealTotal),
+                        note: 'Wajib daftar hadir harian',
+                      },
+                      {
+                        label: 'BBM motor eksternal',
+                        value: formatRupiah(approval.motorFuelTotal),
+                        note: 'Perlu kuota harian',
+                      },
+                    ]}
+                  />
+                  <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+                    <div className="overflow-x-auto">
+                      <p className="section-label mb-2">Aturan batas persetujuan</p>
+                      <table className="w-full min-w-[620px] border-collapse text-[12px]">
+                        <thead>
+                          <tr className="h-9">
+                            <th scope="col" className="table-head border-b border-line px-3">Aturan</th>
+                            <th scope="col" className="table-head border-b border-line px-3">Batas</th>
+                            <th scope="col" className="table-head num-col border-b border-line px-3">Transaksi</th>
+                            <th scope="col" className="table-head num-col border-b border-line px-3">Nominal</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {approval.rules.map((rule) => (
+                            <tr key={rule.id} className="h-10">
+                              <td className="border-b border-rule px-3">
+                                <span className="block truncate" title={rule.name}>{rule.name}</span>
+                                <span className="block truncate text-[11px] text-muted" title={rule.note}>{rule.note}</span>
+                              </td>
+                              <td className="border-b border-rule px-3">{rule.threshold}</td>
+                              <td className="num-col border-b border-rule px-3">{formatNumber(rule.count)}</td>
+                              <td className="num-col border-b border-rule px-3">{formatRupiah(rule.amount)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div>
+                      <p className="section-label mb-2">Transaksi prioritas</p>
+                      <ul className="space-y-2">
+                        {approval.priorityItems.slice(0, 5).map((item) => (
+                          <li key={`${item.date}-${item.description}`} className="border-b border-rule pb-2 last:border-0">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="num text-[12px] text-muted">{formatDate(item.date)}</span>
+                              <span className="num text-[13px]">{formatRupiah(item.amount)}</span>
+                            </div>
+                            <p className="mt-0.5 line-clamp-2 text-[12px] leading-4" title={item.description}>{item.description}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                  <div className="mt-5">
+                    <p className="section-label mb-2">Rekomendasi</p>
+                    <ol className="space-y-2 text-[13px] leading-5">
+                      {approval.recommendations.map((item, index) => (
+                        <li key={item} className="flex gap-2">
+                          <span className="num shrink-0 text-muted">{index + 1}.</span>
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ol>
                   </div>
                 </Card>
               )}

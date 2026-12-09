@@ -170,6 +170,12 @@ function parseSheet(
   for (let index = headerIndex + 1; index < matrix.length; index += 1) {
     const values = matrix[index] ?? [];
     if (isEmptyRow(values) || isFooterRow(values)) continue;
+    // Baris saldo/ringkasan sering hanya berisi angka tanpa tanggal atau uraian.
+    const hasDescription = fields.some((field) => {
+      const column = columns.get(field.key);
+      return column !== undefined && sanitizeText(values[column]) !== '';
+    });
+    if (!hasDescription) continue;
     const row: CrmRow = {};
     for (const field of fields) {
       const column = columns.get(field.key);

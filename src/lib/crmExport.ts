@@ -1,4 +1,5 @@
 import { kpisForSheet } from './crmAnalytics';
+import type { ApprovalAnalysis } from './crmApproval';
 import type { FleetAnalysis } from './crmFleet';
 import type { CrmAnalysis, CrmSheetAnalysis } from '../types/crm.types';
 
@@ -54,6 +55,57 @@ export async function exportCrmSheetToExcel(analysis: CrmAnalysis, sheet: CrmShe
   const XLSX = await import('xlsx');
   const workbook = await buildWorkbook(analysis, [sheet]);
   XLSX.writeFile(workbook, `Analisa CRM - ${sheet.menuLabel}.xlsx`);
+}
+
+export async function exportApprovalAnalysisToExcel(approval: ApprovalAnalysis): Promise<void> {
+  const XLSX = await import('xlsx');
+  const workbook = XLSX.utils.book_new();
+
+  XLSX.utils.book_append_sheet(
+    workbook,
+    XLSX.utils.json_to_sheet([{
+      'Total Pengeluaran': approval.total,
+      'Jumlah Transaksi': approval.count,
+      'Uang Makan': approval.mealTotal,
+      'BBM Motor Eksternal': approval.motorFuelTotal,
+    }]),
+    'Ringkasan',
+  );
+
+  XLSX.utils.book_append_sheet(
+    workbook,
+    XLSX.utils.json_to_sheet(approval.rules.map((rule) => ({
+      Aturan: rule.name,
+      Batas: rule.threshold,
+      'Jumlah Transaksi': rule.count,
+      Nominal: rule.amount,
+      Ketentuan: rule.note,
+    }))),
+    'Aturan Persetujuan',
+  );
+
+  XLSX.utils.book_append_sheet(
+    workbook,
+    XLSX.utils.json_to_sheet(approval.priorityItems.map((item) => ({
+      Tanggal: item.date,
+      Deskripsi: item.description,
+      Kategori: item.category,
+      Nominal: item.amount,
+      Alasan: item.reason,
+    }))),
+    'Transaksi Prioritas',
+  );
+
+  XLSX.utils.book_append_sheet(
+    workbook,
+    XLSX.utils.json_to_sheet(approval.recommendations.map((item, index) => ({
+      No: index + 1,
+      Rekomendasi: item,
+    }))),
+    'Rekomendasi',
+  );
+
+  XLSX.writeFile(workbook, 'Analisa Batas Persetujuan Kas Operasional.xlsx');
 }
 
 export async function exportFleetAnalysisToExcel(fleet: FleetAnalysis): Promise<void> {

@@ -1,4 +1,5 @@
 import { formatDate, formatNumber, formatPercent, formatRupiah } from './formatters';
+import { analyzeOtherExpenses } from './crmApproval';
 import { analyzeFleet } from './crmFleet';
 import { CRM_MENU_LABELS } from './crmWorkbook';
 import type { CrmAnalysis, CrmRow, CrmSheetAnalysis } from '../types/crm.types';
@@ -86,13 +87,6 @@ export function buildExecutiveBrief(analysis: CrmAnalysis): ExecutiveBrief {
   const cashOut = cash.reduce((sum, row) => sum + num(row, 'keluar'), 0);
   const netCash = cashIn - cashOut;
 
-  const categoryTotals = new Map<string, number>();
-  for (const row of cash) {
-    const category = str(row, 'kategori') || 'LAINNYA';
-    categoryTotals.set(category, (categoryTotals.get(category) ?? 0) + num(row, 'keluar'));
-  }
-  const topCategory = [...categoryTotals.entries()].sort((a, b) => b[1] - a[1])[0];
-
   const customerTotals = new Map<string, number>();
   for (const row of deliveries) {
     const customer = str(row, 'pelanggan') || 'Tanpa nama';
@@ -155,21 +149,21 @@ export function buildExecutiveBrief(analysis: CrmAnalysis): ExecutiveBrief {
     sheetLabel: CRM_MENU_LABELS.cash,
   });
 
-  if (topCategory) {
-    const share = cashOut > 0 ? (topCategory[1] / cashOut) * 100 : 0;
-    const isInternalTransfer = topCategory[0] === 'TRANSFER_INTERNAL';
-    insights.push({
-      id: 'expense',
-      area: 'Pengeluaran',
-      severity: isInternalTransfer || share > 40 ? 'warning' : 'info',
-      title: isInternalTransfer ? `Transfer internal mendominasi kas keluar` : `Biaya terbesar: ${topCategory[0]}`,
-      detail: `${formatRupiah(topCategory[1])} atau ${formatPercent(share, 0)} dari total kas keluar.${isInternalTransfer ? ' Ini bukan biaya operasional.' : ''}`,
-      action: isInternalTransfer
-        ? 'Pisahkan transfer antar rekening dari laporan laba/rugi agar biaya operasional tidak tertiup.'
-        : 'Tinjau ulang biaya ini sebelum menyetujui anggaran periode berikutnya.',
-      impact: formatRupiah(topCategory[1]),
-      sheetLabel: CRM_MENU_LABELS.cash,
-    });
+  const approval = analyzeOtherExpenses(analysis);
+  if (approval) {
+    const singleRule = approval.rules.find((rule) => rule.id === 'single');
+    if (singleRule && singleRule.count > 0) {
+      insights.push({
+        id: 'expense',
+        area: 'Pengeluaran',
+        severity: 'warning',
+        title: `${formatRupiah(singleRule.amount)} perlu persetujuan manajemen`,
+        detail: `${formatNumber(singleRule.count)} transaksi melewati batas ${singleRule.threshold} di luar DT Canter.`,
+        action: 'Terapkan batas approval sebelum pembayaran dan pisahkan biaya proyek homebase dari kas harian.',
+        impact: formatRupiah(singleRule.amount),
+        sheetLabel: CRM_MENU_LABELS.kasOperasional,
+      });
+    }
   }
 
   if (customerShare > 30 && topCustomer) {
@@ -249,6 +243,7 @@ export function buildExecutiveBrief(analysis: CrmAnalysis): ExecutiveBrief {
     'ANGKA KUNCI:',
     ...scorecard.map((item) => `${item.label}: ${item.value} (${item.note})`),
     ...(fleet ? ['', 'ARMADA DD 8238 UF:', ...fleet.recommendations.map((item, index) => `${index + 1}. ${item}`)] : []),
+    ...(approval ? ['', 'BATAS PERSETUJUAN:', ...approval.rules.map((rule) => `${rule.name} ${rule.threshold}: ${formatRupiah(rule.amount)}`), ...approval.recommendations.map((item, index) => `${index + 1}. ${item}`)] : []),
   ].join('\n');
 
   return { headline, subline, insights: ranked, scorecard, period, text };
