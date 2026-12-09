@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Download, FileSpreadsheet, Printer } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Clipboard, Download, FileSpreadsheet, Printer } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { KpiStrip } from '../components/shared/KpiStrip';
@@ -10,12 +10,21 @@ import { DataTable } from '../components/shared/DataTable';
 import { ErrorState, LoadingBlock } from '../components/shared/States';
 import { Dropzone } from '../features/uploader/Dropzone';
 import { chartForSheet, kpisForSheet } from '../lib/crmAnalytics';
+import { buildExecutiveBrief } from '../lib/crmInsights';
 import { exportCrmSheetToExcel, exportCrmToExcel } from '../lib/crmExport';
 import { parseCrmWorkbook, CRM_MENU_LABELS } from '../lib/crmWorkbook';
 import { axisTick, CHART, compactRupiahTick, shortLabel, tooltipStyle } from '../features/analytics/chartTheme';
-import { formatDate, formatNumber, formatRupiah } from '../lib/formatters';
 import { cn } from '../lib/cn';
+import { formatDate, formatNumber, formatRupiah } from '../lib/formatters';
+import type { InsightSeverity } from '../lib/crmInsights';
 import type { CrmAnalysis, CrmRow, CrmSheetAnalysis } from '../types/crm.types';
+
+const SEVERITY_TONE: Record<InsightSeverity, string> = {
+  critical: 'negative',
+  warning: 'warning',
+  info: 'neutral',
+  good: 'positive',
+};
 
 function buildColumns(sheet: CrmSheetAnalysis): ColumnDef<CrmRow>[] {
   return sheet.fields.map((field) => {
@@ -42,15 +51,16 @@ export function CrmAnalysisPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const handleFile = async (file: File) => {
     setLoading(true);
     setError(null);
     setAnalysis(null);
     setActive('ringkasan');
+    setCopied(false);
     try {
-      const result = await parseCrmWorkbook(file);
-      setAnalysis(result);
+      setAnalysis(await parseCrmWorkbook(file));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Gagal menganalisa file CRM.');
     } finally {
@@ -58,44 +68,11 @@ export function CrmAnalysisPage() {
     }
   };
 
+  const brief = useMemo(() => (analysis ? buildExecutiveBrief(analysis) : null), [analysis]);
   const activeSheet = analysis?.sheets.find((sheet) => sheet.menuLabel === active) ?? null;
   const columns = useMemo(() => (activeSheet ? buildColumns(activeSheet) : []), [activeSheet]);
   const chart = activeSheet ? chartForSheet(activeSheet) : null;
   const chartData = chart?.data.slice(0, 8).map((item) => ({ ...item, shortName: shortLabel(item.name, 10) })) ?? [];
-
-  const summaryKpis = useMemo(() => {
-    if (!analysis) return [];
-    const find = (label: string) => analysis.sheets.find((sheet) => sheet.menuLabel === label);
-    const delivery = find(CRM_MENU_LABELS.delivery);
-    const invoice = find(CRM_MENU_LABELS.invoice);
-    const cash = find(CRM_MENU_LABELS.cash);
-    const deliveryKpi = delivery && kpisForSheet(delivery);
-    const invoiceKpi = invoice && kpisForSheet(invoice);
-    const cashKpi = cash && kpisForSheet(cash);
-    return [
-      {
-        label: 'Omzet dari surat jalan',
-        value: deliveryKpi?.[2]?.value ?? '—',
-        note: delivery ? `Dari sheet ${delivery.sheetName}` : 'Sheet tidak ada',
-      },
-      {
-        label: 'Total tagihan invoice',
-        value: invoiceKpi?.[0]?.value ?? '—',
-        note: invoice ? `Dari sheet ${invoice.sheetName}` : 'Sheet tidak ada',
-      },
-      {
-        label: 'Invoice terlambat',
-        value: invoiceKpi?.[3]?.value ?? '—',
-        note: invoiceKpi?.[3]?.note ?? '—',
-        tone: (invoiceKpi?.[3]?.value ?? 'Rp 0') === 'Rp 0' ? ('default' as const) : ('negative' as const),
-      },
-      {
-        label: 'Arus kas bersih',
-        value: cashKpi?.[0]?.value ?? '—',
-        note: cash ? `Dari sheet ${cash.sheetName}` : 'Sheet tidak ada',
-      },
-    ];
-  }, [analysis]);
 
   const handleExportAll = async () => {
     if (!analysis) return;
@@ -117,13 +94,26 @@ export function CrmAnalysisPage() {
     }
   };
 
+  const handleCopy = async () => {
+    if (!brief) return;
+    try {
+      await navigator.clipboard.writeText(brief.text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError('Browser tidak mengizinkan menyalin. Gunakan tombol Cetak/PDF.');
+    }
+  };
+
+  const leadSheetLabel = brief?.insights[0]?.sheetLabel;
+
   return (
     <div className="mx-auto max-w-[1280px]">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-[24px] font-semibold leading-8 tracking-[-0.02em]">Analisa laporan CRM</h1>
           <p className="mt-1 text-[14px] text-muted">
-            Unggah satu workbook CRM; setiap sheet dianalisa dan bisa diekspor untuk laporan manajemen.
+            Dari data mentah menjadi keputusan: temuan utama, langkah prioritas, dan bukti per sheet.
           </p>
         </div>
         {analysis && (
@@ -160,78 +150,151 @@ export function CrmAnalysisPage() {
         </Card>
       )}
 
-      {analysis && (
+      {analysis && brief && (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-3 text-[12px] text-muted">
             <span className="pill pill-neutral"><FileSpreadsheet size={12} /> {analysis.fileName}</span>
+            <span>{brief.period}</span>
             <span>{formatNumber(analysis.sheets.length)} sheet dianalisa</span>
             {analysis.skipped.length > 0 && <span>{formatNumber(analysis.skipped.length)} sheet dilewati</span>}
           </div>
 
-          <div className="grid items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
-            <nav className="card p-2" aria-label="Menu analisa CRM">
-              <button
-                type="button"
-                onClick={() => setActive('ringkasan')}
-                className={cn(
-                  'flex h-9 w-full items-center rounded-control px-3 text-left text-[13px]',
-                  active === 'ringkasan' ? 'bg-raised text-ink' : 'text-muted hover:bg-raised hover:text-ink',
-                )}
-              >
-                Ringkasan
-              </button>
-              <div className="my-2 border-t border-rule" />
-              <div className="space-y-1">
+          {active === 'ringkasan' ? (
+            <div className="space-y-4">
+              <section className="card p-6">
+                <p className="section-label">Temuan utama</p>
+                <p className="mt-3 max-w-[860px] text-[19px] font-medium leading-7 tracking-[-0.01em]">
+                  {brief.headline}
+                </p>
+                <p className="mt-2 text-[13px] text-muted num">{brief.subline}</p>
+                <div className="mt-5 flex flex-wrap items-center gap-2">
+                  {leadSheetLabel && (
+                    <Button variant="secondary" onClick={() => setActive(leadSheetLabel)}>
+                      Lihat bukti
+                      <ArrowRight size={15} strokeWidth={1.5} />
+                    </Button>
+                  )}
+                  <Button variant="quiet" onClick={() => void handleCopy()}>
+                    {copied ? <Check size={15} /> : <Clipboard size={15} />}
+                    {copied ? 'Ringkasan tersalin' : 'Salin ringkasan'}
+                  </Button>
+                </div>
+              </section>
+
+              <KpiStrip
+                items={brief.scorecard.map((item) => ({
+                  label: item.label,
+                  value: item.value,
+                  note: item.note,
+                  tone: item.tone,
+                }))}
+              />
+
+              <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+                <Card
+                  title="Tindakan prioritas"
+                  subtitle="Diurutkan berdasarkan dampak terhadap kas dan penagihan"
+                >
+                  <ol className="divide-y divide-rule">
+                    {brief.insights.map((insight, index) => (
+                      <li key={insight.id} className="flex items-start gap-4 py-4">
+                        <span className="num w-5 shrink-0 pt-0.5 text-[13px] text-muted">{index + 1}</span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className={cn('pill', `pill-${SEVERITY_TONE[insight.severity]}`)}>
+                              {insight.area}
+                            </span>
+                            <span className="text-[14px] font-medium">{insight.title}</span>
+                          </div>
+                          <p className="mt-1 text-[13px] leading-5 text-muted">{insight.detail}</p>
+                          <p className="mt-2 text-[13px] leading-5">
+                            <span className="text-muted">Langkah: </span>
+                            {insight.action}
+                          </p>
+                        </div>
+                        <span className="num shrink-0 text-right text-[14px]">{insight.impact}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </Card>
+
+                <div>
+                  <h2 className="mb-2 text-[16px] font-medium">Sinyal bisnis</h2>
+                  <div className="card divide-y divide-rule px-4">
+                    <div className="flex items-start justify-between gap-3 py-3">
+                      <div>
+                        <p className="text-[13px]">Perlu ditagih</p>
+                        <p className="mt-1 text-[12px] text-muted">Invoice terlambat</p>
+                      </div>
+                      <span className="num text-[14px]">
+                        {brief.insights.find((item) => item.id === 'overdue')?.impact ?? '—'}
+                      </span>
+                    </div>
+                    <div className="flex items-start justify-between gap-3 py-3">
+                      <div>
+                        <p className="text-[13px]">Belum berinvoice</p>
+                        <p className="mt-1 text-[12px] text-muted">Surat jalan terkirim</p>
+                      </div>
+                      <span className="num text-[14px]">
+                        {brief.insights.find((item) => item.id === 'uninvoiced')?.impact ?? formatRupiah(0)}
+                      </span>
+                    </div>
+                    <div className="flex items-start justify-between gap-3 py-3">
+                      <div>
+                        <p className="text-[13px]">Kas bersih</p>
+                        <p className="mt-1 text-[12px] text-muted">Seluruh rekening</p>
+                      </div>
+                      <span className="num text-[14px]">
+                        {brief.scorecard.find((item) => item.label === 'Arus kas bersih')?.value ?? '—'}
+                      </span>
+                    </div>
+                  </div>
+                  <p className="mt-3 text-[12px] leading-5 text-muted">
+                    Angka dihitung langsung dari baris Excel, bukan estimasi. Buka menu di bawah untuk melihat buktinya.
+                  </p>
+                </div>
+              </div>
+
+              <Card title="Jelajahi detail" subtitle="Pilih sheet untuk tabel, grafik, dan ekspor per bagian">
+                <div className="flex flex-wrap gap-2">
+                  {analysis.sheets.map((sheet) => (
+                    <button
+                      key={sheet.sheetName}
+                      type="button"
+                      onClick={() => setActive(sheet.menuLabel)}
+                      className="pill pill-neutral hover:bg-raised"
+                    >
+                      {sheet.menuLabel}
+                      <span className="num ml-1 text-muted">{formatNumber(sheet.rows.length)}</span>
+                    </button>
+                  ))}
+                </div>
+              </Card>
+            </div>
+          ) : (
+            <>
+              <div className="mb-4 flex flex-wrap items-center gap-2">
+                <Button variant="quiet" onClick={() => setActive('ringkasan')}>
+                  <ArrowLeft size={15} strokeWidth={1.5} />
+                  Ringkasan
+                </Button>
                 {analysis.sheets.map((sheet) => (
                   <button
                     key={sheet.sheetName}
                     type="button"
                     onClick={() => setActive(sheet.menuLabel)}
                     className={cn(
-                      'flex h-9 w-full items-center justify-between gap-2 rounded-control px-3 text-left text-[13px]',
-                      active === sheet.menuLabel ? 'bg-raised text-ink' : 'text-muted hover:bg-raised hover:text-ink',
+                      'pill',
+                      active === sheet.menuLabel ? 'pill-positive' : 'pill-neutral hover:bg-raised',
                     )}
                   >
-                    <span className="truncate">{sheet.menuLabel}</span>
-                    <span className="num text-[12px]">{formatNumber(sheet.rows.length)}</span>
+                    {sheet.menuLabel}
                   </button>
                 ))}
               </div>
-              {analysis.skipped.length > 0 && (
-                <p className="mt-3 px-3 text-[11px] leading-4 text-muted">
-                  {analysis.skipped.join(' · ')}
-                </p>
-              )}
-            </nav>
 
-            <div className="min-w-0 space-y-4">
-              {active === 'ringkasan' ? (
-                <>
-                  <KpiStrip items={summaryKpis} />
-                  <Card title="Laporan yang tersedia" subtitle="Pilih menu di samping untuk melihat detail dan grafik">
-                    <ul className="divide-y divide-rule">
-                      {analysis.sheets.map((sheet) => (
-                        <li key={sheet.sheetName} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                          <div className="min-w-0">
-                            <p className="text-[13px] font-medium">{sheet.menuLabel}</p>
-                            <p className="mt-1 text-[12px] text-muted num">
-                              {sheet.sheetName} · {formatNumber(sheet.rows.length)} baris · {formatDate(sheet.periodStart)} – {formatDate(sheet.periodEnd)}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setActive(sheet.menuLabel)}
-                            className="text-[13px] text-ink underline underline-offset-2"
-                          >
-                            Lihat analisa
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </Card>
-                </>
-              ) : activeSheet ? (
-                <>
+              {activeSheet ? (
+                <div className="space-y-4">
                   <Card
                     title={activeSheet.menuLabel}
                     subtitle={`Sheet ${activeSheet.sheetName} · ${formatDate(activeSheet.periodStart)} – ${formatDate(activeSheet.periodEnd)}`}
@@ -241,12 +304,14 @@ export function CrmAnalysisPage() {
                       </Button>
                     }
                   >
-                    <KpiStrip items={kpisForSheet(activeSheet).map((kpi) => ({
-                      label: kpi.label,
-                      value: kpi.value,
-                      note: kpi.note,
-                      tone: kpi.tone,
-                    }))} />
+                    <KpiStrip
+                      items={kpisForSheet(activeSheet).map((kpi) => ({
+                        label: kpi.label,
+                        value: kpi.value,
+                        note: kpi.note,
+                        tone: kpi.tone,
+                      }))}
+                    />
                   </Card>
 
                   {chart && chartData.length > 0 && (
@@ -276,12 +341,12 @@ export function CrmAnalysisPage() {
                       searchPlaceholder="Cari nilai kolom…"
                     />
                   </Card>
-                </>
+                </div>
               ) : (
                 <LoadingBlock />
               )}
-            </div>
-          </div>
+            </>
+          )}
         </>
       )}
     </div>
