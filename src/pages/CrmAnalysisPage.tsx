@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ArrowLeft, ArrowRight, Check, Clipboard, Download, FileSpreadsheet, Printer } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Clipboard, Download, FileSpreadsheet, Printer, Upload } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { KpiStrip } from '../components/shared/KpiStrip';
@@ -26,6 +26,27 @@ const SEVERITY_TONE: Record<InsightSeverity, string> = {
   good: 'positive',
 };
 
+const CRM_STORAGE_KEY = 'lbs-crm-analysis-v1';
+
+function readStoredAnalysis(): CrmAnalysis | null {
+  try {
+    const raw = sessionStorage.getItem(CRM_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && 'sheets' in parsed ? (parsed as CrmAnalysis) : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistAnalysis(analysis: CrmAnalysis): void {
+  try {
+    sessionStorage.setItem(CRM_STORAGE_KEY, JSON.stringify(analysis));
+  } catch {
+    // Storage penuh atau diblokir: analisa tetap berjalan di memori.
+  }
+}
+
 function buildColumns(sheet: CrmSheetAnalysis): ColumnDef<CrmRow>[] {
   return sheet.fields.map((field) => {
     const numeric = field.type === 'currency' || field.type === 'number';
@@ -46,21 +67,23 @@ function buildColumns(sheet: CrmSheetAnalysis): ColumnDef<CrmRow>[] {
 }
 
 export function CrmAnalysisPage() {
-  const [analysis, setAnalysis] = useState<CrmAnalysis | null>(null);
+  const [analysis, setAnalysis] = useState<CrmAnalysis | null>(() => readStoredAnalysis());
   const [active, setActive] = useState('ringkasan');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFile = async (file: File) => {
     setLoading(true);
     setError(null);
-    setAnalysis(null);
-    setActive('ringkasan');
     setCopied(false);
     try {
-      setAnalysis(await parseCrmWorkbook(file));
+      const result = await parseCrmWorkbook(file);
+      setAnalysis(result);
+      persistAnalysis(result);
+      setActive('ringkasan');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Gagal menganalisa file CRM.');
     } finally {
@@ -84,14 +107,19 @@ export function CrmAnalysisPage() {
     }
   };
 
-  const handleExportSheet = async () => {
-    if (!analysis || !activeSheet) return;
+  const handleExportSheet = async (sheet: CrmSheetAnalysis) => {
+    if (!analysis) return;
     setBusy(true);
     try {
-      await exportCrmSheetToExcel(analysis, activeSheet);
+      await exportCrmSheetToExcel(analysis, sheet);
     } finally {
       setBusy(false);
     }
+  };
+
+  const handlePrintSheet = (sheet: CrmSheetAnalysis) => {
+    setActive(sheet.menuLabel);
+    window.setTimeout(() => window.print(), 120);
   };
 
   const handleCopy = async () => {
@@ -118,6 +146,21 @@ export function CrmAnalysisPage() {
         </div>
         {analysis && (
           <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              className="sr-only"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void handleFile(file);
+                event.target.value = '';
+              }}
+            />
+            <Button variant="quiet" onClick={() => fileInputRef.current?.click()}>
+              <Upload size={15} strokeWidth={1.5} />
+              Ganti file
+            </Button>
             <Button variant="secondary" onClick={() => window.print()}>
               <Printer size={16} strokeWidth={1.5} />
               Cetak / PDF
@@ -255,20 +298,39 @@ export function CrmAnalysisPage() {
                 </div>
               </div>
 
-              <Card title="Jelajahi detail" subtitle="Pilih sheet untuk tabel, grafik, dan ekspor per bagian">
-                <div className="flex flex-wrap gap-2">
+              <Card title="Ekspor per laporan" subtitle="Unduh Excel atau simpan PDF untuk setiap sheet">
+                <ul className="divide-y divide-rule">
                   {analysis.sheets.map((sheet) => (
-                    <button
-                      key={sheet.sheetName}
-                      type="button"
-                      onClick={() => setActive(sheet.menuLabel)}
-                      className="pill pill-neutral hover:bg-raised"
-                    >
-                      {sheet.menuLabel}
-                      <span className="num ml-1 text-muted">{formatNumber(sheet.rows.length)}</span>
-                    </button>
+                    <li key={sheet.sheetName} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-medium">{sheet.menuLabel}</p>
+                        <p className="mt-1 truncate text-[12px] text-muted num">
+                          {sheet.sheetName} · {formatNumber(sheet.rows.length)} baris
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setActive(sheet.menuLabel)}
+                          className="text-[13px] text-ink underline underline-offset-2"
+                        >
+                          Lihat
+                        </button>
+                        <Button
+                          variant="secondary"
+                          className="h-8"
+                          onClick={() => void handleExportSheet(sheet)}
+                          disabled={busy}
+                        >
+                          <Download size={14} /> Excel
+                        </Button>
+                        <Button variant="secondary" className="h-8" onClick={() => handlePrintSheet(sheet)}>
+                          <Printer size={14} /> PDF
+                        </Button>
+                      </div>
+                    </li>
                   ))}
-                </div>
+                </ul>
               </Card>
             </div>
           ) : (
@@ -299,7 +361,7 @@ export function CrmAnalysisPage() {
                     title={activeSheet.menuLabel}
                     subtitle={`Sheet ${activeSheet.sheetName} · ${formatDate(activeSheet.periodStart)} – ${formatDate(activeSheet.periodEnd)}`}
                     action={
-                      <Button variant="secondary" className="h-8" onClick={() => void handleExportSheet()} disabled={busy}>
+                      <Button variant="secondary" className="h-8" onClick={() => void handleExportSheet(activeSheet)} disabled={busy}>
                         <Download size={14} /> Ekspor sheet ini
                       </Button>
                     }

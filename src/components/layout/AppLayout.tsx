@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BarChart3, ClipboardList, FileSpreadsheet, FileText, LayoutDashboard, LogOut, Menu, Truck, Upload, Wallet, X } from 'lucide-react';
+import { ClipboardList, LogOut, Menu, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { CATEGORY_LABELS } from '../../types/report.types';
-import type { ReportCategory } from '../../types/report.types';
 import { useAuth } from '../../features/auth/AuthContext';
 import { cn } from '../../lib/cn';
 
@@ -15,17 +13,7 @@ interface NavItem {
 }
 
 const PRIMARY_NAV: NavItem[] = [
-  { to: '/', label: 'Ringkasan', icon: LayoutDashboard, end: true },
-  { to: '/crm', label: 'Analisa CRM', icon: ClipboardList },
-  { to: '/reports', label: 'Daftar laporan', icon: FileText },
-  { to: '/upload', label: 'Unggah Excel', icon: Upload },
-];
-
-const MODULE_NAV: Array<NavItem & { category: ReportCategory }> = [
-  { to: '/reports?category=SURAT_JALAN', label: CATEGORY_LABELS.SURAT_JALAN, icon: Truck, category: 'SURAT_JALAN' },
-  { to: '/reports?category=OMZET', label: CATEGORY_LABELS.OMZET, icon: BarChart3, category: 'OMZET' },
-  { to: '/reports?category=INVOICE', label: CATEGORY_LABELS.INVOICE, icon: FileSpreadsheet, category: 'INVOICE' },
-  { to: '/reports?category=KEUANGAN', label: CATEGORY_LABELS.KEUANGAN, icon: Wallet, category: 'KEUANGAN' },
+  { to: '/crm', label: 'Analisa CRM', icon: ClipboardList, end: true },
 ];
 
 function BrandMark() {
@@ -94,11 +82,6 @@ export function AppLayout() {
           <NavGroup items={PRIMARY_NAV} />
         </div>
 
-        <div className="mt-9">
-          <p className="px-2.5 pb-3 text-[12px] text-muted">Modul laporan</p>
-          <NavGroup items={MODULE_NAV} />
-        </div>
-
         <div className="mt-auto flex items-center gap-2 border-t border-line pt-4">
           <div className="min-w-0 flex-1 px-1">
             <p className="truncate text-[12px] text-ink">{user?.email ?? 'Pengguna'}</p>
@@ -148,8 +131,6 @@ export function AppLayout() {
             </button>
           </div>
           <NavGroup items={PRIMARY_NAV} onNavigate={() => setMenuOpen(false)} />
-          <p className="mb-3 mt-8 text-[12px] text-muted">Modul laporan</p>
-          <NavGroup items={MODULE_NAV} onNavigate={() => setMenuOpen(false)} />
           <button
             type="button"
             onClick={() => void handleSignOut()}
