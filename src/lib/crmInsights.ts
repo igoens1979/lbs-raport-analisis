@@ -1,4 +1,5 @@
 import { formatDate, formatNumber, formatPercent, formatRupiah } from './formatters';
+import { analyzeFleet } from './crmFleet';
 import { CRM_MENU_LABELS } from './crmWorkbook';
 import type { CrmAnalysis, CrmRow, CrmSheetAnalysis } from '../types/crm.types';
 
@@ -184,6 +185,20 @@ export function buildExecutiveBrief(analysis: CrmAnalysis): ExecutiveBrief {
     });
   }
 
+  const fleet = analyzeFleet(analysis);
+  if (fleet && fleet.reviewTotal > 0) {
+    insights.push({
+      id: 'fleet',
+      area: 'Armada',
+      severity: 'warning',
+      title: `${formatRupiah(fleet.reviewTotal)} servis ban/rem DD 8238 UF perlu ditinjau`,
+      detail: `Ban ${formatRupiah(fleet.expenses.filter((item) => item.group === 'Ban').reduce((sum, item) => sum + item.amount, 0))} dan rem ${formatRupiah(fleet.expenses.filter((item) => item.group === 'Rem').reduce((sum, item) => sum + item.amount, 0))} di luar BBM.`,
+      action: 'Minta nota servis dan foto kondisi ban sebelum menyetujui pengeluaran serupa.',
+      impact: formatRupiah(fleet.reviewTotal),
+      sheetLabel: CRM_MENU_LABELS.kasOperasional,
+    });
+  }
+
   const ranked = [...insights].sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]).slice(0, 5);
   const lead = ranked[0];
   const headline = lead
@@ -233,6 +248,7 @@ export function buildExecutiveBrief(analysis: CrmAnalysis): ExecutiveBrief {
     '',
     'ANGKA KUNCI:',
     ...scorecard.map((item) => `${item.label}: ${item.value} (${item.note})`),
+    ...(fleet ? ['', 'ARMADA DD 8238 UF:', ...fleet.recommendations.map((item, index) => `${index + 1}. ${item}`)] : []),
   ].join('\n');
 
   return { headline, subline, insights: ranked, scorecard, period, text };

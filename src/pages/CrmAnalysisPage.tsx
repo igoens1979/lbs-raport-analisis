@@ -10,8 +10,9 @@ import { DataTable } from '../components/shared/DataTable';
 import { ErrorState, LoadingBlock } from '../components/shared/States';
 import { Dropzone } from '../features/uploader/Dropzone';
 import { chartForSheet, kpisForSheet } from '../lib/crmAnalytics';
+import { analyzeFleet } from '../lib/crmFleet';
 import { buildExecutiveBrief } from '../lib/crmInsights';
-import { exportCrmSheetToExcel, exportCrmToExcel } from '../lib/crmExport';
+import { exportCrmSheetToExcel, exportCrmToExcel, exportFleetAnalysisToExcel } from '../lib/crmExport';
 import { parseCrmWorkbook, CRM_MENU_LABELS } from '../lib/crmWorkbook';
 import { axisTick, CHART, compactRupiahTick, shortLabel, tooltipStyle } from '../features/analytics/chartTheme';
 import { cn } from '../lib/cn';
@@ -92,6 +93,7 @@ export function CrmAnalysisPage() {
   };
 
   const brief = useMemo(() => (analysis ? buildExecutiveBrief(analysis) : null), [analysis]);
+  const fleet = useMemo(() => (analysis ? analyzeFleet(analysis) : null), [analysis]);
   const activeSheet = analysis?.sheets.find((sheet) => sheet.menuLabel === active) ?? null;
   const columns = useMemo(() => (activeSheet ? buildColumns(activeSheet) : []), [activeSheet]);
   const chart = activeSheet ? chartForSheet(activeSheet) : null;
@@ -112,6 +114,16 @@ export function CrmAnalysisPage() {
     setBusy(true);
     try {
       await exportCrmSheetToExcel(analysis, sheet);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExportFleet = async () => {
+    if (!fleet) return;
+    setBusy(true);
+    try {
+      await exportFleetAnalysisToExcel(fleet);
     } finally {
       setBusy(false);
     }
@@ -297,6 +309,80 @@ export function CrmAnalysisPage() {
                   </p>
                 </div>
               </div>
+
+              {fleet && (
+                <Card
+                  title="Efisiensi armada — DD 8238 UF"
+                  subtitle="Kas operasional di luar BBM yang perlu ditinjau sebelum disetujui"
+                  action={
+                    <Button variant="secondary" className="h-8" onClick={() => void handleExportFleet()} disabled={busy}>
+                      <Download size={14} /> Ekspor analisa
+                    </Button>
+                  }
+                >
+                  <KpiStrip
+                    items={[
+                      {
+                        label: 'Total BBM',
+                        value: formatRupiah(fleet.bbmTotal),
+                        note: `${formatNumber(fleet.bbmCount)} transaksi · rata-rata ${formatRupiah(fleet.bbmAverage)}`,
+                      },
+                      {
+                        label: 'BBM per trip',
+                        value: formatRupiah(fleet.bbmPerTrip),
+                        note: `${formatNumber(fleet.trips)} trip · ${formatNumber(fleet.volume)} m³`,
+                      },
+                      {
+                        label: 'Selain BBM',
+                        value: formatRupiah(fleet.nonBbmTotal),
+                        note: `${formatNumber(fleet.expenses.filter((item) => item.group !== 'BBM').length)} transaksi`,
+                      },
+                      {
+                        label: 'Perlu ditinjau',
+                        value: formatRupiah(fleet.reviewTotal),
+                        note: 'Ban dan rem',
+                        tone: fleet.reviewTotal > 0 ? 'negative' : 'default',
+                      },
+                    ]}
+                  />
+                  <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+                    <div className="overflow-x-auto">
+                      <p className="section-label mb-2">Transaksi selain BBM</p>
+                      <table className="w-full min-w-[560px] border-collapse text-[12px]">
+                        <thead>
+                          <tr className="h-9">
+                            <th scope="col" className="table-head border-b border-line px-3">Tanggal</th>
+                            <th scope="col" className="table-head border-b border-line px-3">Keterangan</th>
+                            <th scope="col" className="table-head num-col border-b border-line px-3">Nominal</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {fleet.expenses.filter((item) => item.group !== 'BBM').map((item) => (
+                            <tr key={`${item.date}-${item.description}`} className="h-10">
+                              <td className="num border-b border-rule px-3">{formatDate(item.date)}</td>
+                              <td className="max-w-[340px] truncate border-b border-rule px-3" title={item.description}>
+                                {item.description}
+                              </td>
+                              <td className="num-col border-b border-rule px-3">{formatRupiah(item.amount)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div>
+                      <p className="section-label mb-2">Rekomendasi</p>
+                      <ol className="space-y-2 text-[13px] leading-5">
+                        {fleet.recommendations.map((item, index) => (
+                          <li key={item} className="flex gap-2">
+                            <span className="num shrink-0 text-muted">{index + 1}.</span>
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  </div>
+                </Card>
+              )}
 
               <Card title="Ekspor per laporan" subtitle="Unduh Excel atau simpan PDF untuk setiap sheet">
                 <ul className="divide-y divide-rule">

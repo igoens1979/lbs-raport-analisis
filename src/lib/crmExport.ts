@@ -1,4 +1,5 @@
 import { kpisForSheet } from './crmAnalytics';
+import type { FleetAnalysis } from './crmFleet';
 import type { CrmAnalysis, CrmSheetAnalysis } from '../types/crm.types';
 
 function safeSheetName(name: string): string {
@@ -53,4 +54,49 @@ export async function exportCrmSheetToExcel(analysis: CrmAnalysis, sheet: CrmShe
   const XLSX = await import('xlsx');
   const workbook = await buildWorkbook(analysis, [sheet]);
   XLSX.writeFile(workbook, `Analisa CRM - ${sheet.menuLabel}.xlsx`);
+}
+
+export async function exportFleetAnalysisToExcel(fleet: FleetAnalysis): Promise<void> {
+  const XLSX = await import('xlsx');
+  const workbook = XLSX.utils.book_new();
+
+  XLSX.utils.book_append_sheet(
+    workbook,
+    XLSX.utils.json_to_sheet([{
+      Unit: fleet.vehicle,
+      'Total BBM': fleet.bbmTotal,
+      'Jumlah Transaksi BBM': fleet.bbmCount,
+      'Rata-rata BBM': fleet.bbmAverage,
+      'BBM per Trip': fleet.bbmPerTrip,
+      'Jumlah Trip': fleet.trips,
+      'Volume (m3)': fleet.volume,
+      'Pengeluaran Selain BBM': fleet.nonBbmTotal,
+      'Nilai Perlu Ditinjau': fleet.reviewTotal,
+    }]),
+    'Ringkasan',
+  );
+
+  XLSX.utils.book_append_sheet(
+    workbook,
+    XLSX.utils.json_to_sheet(fleet.expenses.map((item) => ({
+      Tanggal: item.date,
+      Deskripsi: item.description,
+      Kategori: item.category,
+      Keluar: item.amount,
+      Kelompok: item.group,
+      Catatan: item.note,
+    }))),
+    'Transaksi',
+  );
+
+  XLSX.utils.book_append_sheet(
+    workbook,
+    XLSX.utils.json_to_sheet(fleet.recommendations.map((item, index) => ({
+      No: index + 1,
+      Rekomendasi: item,
+    }))),
+    'Rekomendasi',
+  );
+
+  XLSX.writeFile(workbook, `Analisa Kas Operasional - ${fleet.vehicle.replace(/[^a-z0-9]/gi, '-')}.xlsx`);
 }
